@@ -1,7 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import List, Optional, Union
 
-
 OPTION_TYPE = Union[int, float, bool, str]
 
 
@@ -130,6 +129,22 @@ class BoolOption(Option):
     def check(self, value):
         if not isinstance(value, bool):
             raise ValueError(f"Expecting type bool, got {type(value)}")
+
+
+class TextOption(Option):
+    """A capsule option that holds an boolean value."""
+
+    def __init__(self, *, default: str,
+                 description: Optional[str] = None):
+        """
+        :param default: The default value of this option
+        :param description: The description for this option
+        """
+        super().__init__(default=default, description=description)
+
+    def check(self, value):
+        if not isinstance(value, str):
+            raise ValueError(f"Expecting type string, got {type(value)}")
 
 
 def check_option_values(capsule, option_vals):
