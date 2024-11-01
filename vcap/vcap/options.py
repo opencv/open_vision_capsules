@@ -132,7 +132,7 @@ class BoolOption(Option):
 
 
 class TextOption(Option):
-    """A capsule option that holds an boolean value."""
+    """A capsule option that holds a string value."""
 
     def __init__(self, *, default: str,
                  description: Optional[str] = None):
