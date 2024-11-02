@@ -3,18 +3,21 @@ name = "openvisioncapsule-tools"
 version = "0.3.8"
 description = "A tool to help users to package, test OpenVisionCapsules"
 authors = ["Stephen Li <stephen@aotu.ai>"]
-license = "BSD license"
+license = "BSD License"
+classifiers = [
+    "License :: OSI Approved :: BSD License",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+]
 
 [tool.poetry.dependencies]
 python = "^3.8"
 PyYAML = "^6.0.2"
-# altair = "*" # "5.4.1"
 Cython = "0.29.30"
 matplotlib = "3.5.1"
 numpy = ">=1.19.2,<1.20.0"
 opencv_contrib_python = "*"
 opencv_contrib_python_headless = "*"
-# opencv_python = "4.5.5.62"
 openvino = "2024.1.0"
 pandas = "1.1.5"
 Pillow = "7.0.0"

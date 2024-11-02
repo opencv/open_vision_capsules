@@ -47,6 +47,10 @@ Optional image categories are as follows,
  `--images`, `--images-true`, `--images-false`
 
 # Build the module
+Copy the pyproject.toml for python version and use a matching UBUNTU_VERSION, for example 20.04
+```shell
+cp tools/pyproject.toml.py38 tools/pyproject.toml
+```
 Build the environment first,
 ```shell
 DOCKER_BUILDKIT=1 docker build --file tools/Dockerfile.build-env --build-arg UBUNTU_VERSION=20.04 --tag open_vision_capsule_env --no-cache .
@@ -57,7 +61,7 @@ docker run -it --rm -v ./tools:/open_vision_capsules/tools -w /open_vision_capsu
 ```
 Build an Ubuntu image for testing the module
 ```shell
-DOCKER_BUILDKIT=1 docker build --file tools/Dockerfile.ubuntu --build-arg UBUNTU_VERSION=20.04 --tag ubuntu-2004 .
+DOCKER_BUILDKIT=1 docker build --file tools/Dockerfile.ubuntu --build-arg UBUNTU_VERSION=20.04 --tag ubuntu-2004 --no-cache .
 ```
 Run the Ubuntu image for testing the module
 ```shell
@@ -68,5 +72,4 @@ Then
 pip install tools/dist/openvisioncapsule_tools-0.3.8-py3-none-any.whl
 openvisioncapsule-tools
 ```
-
 

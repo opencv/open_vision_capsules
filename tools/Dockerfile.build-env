@@ -48,7 +48,4 @@ RUN poetry config virtualenvs.path /opt/venv
 
 # Install project dependencies
 RUN poetry lock
-# RUN pip install \
-#         opencv_contrib_python=="4.10.0.84" \
-#         opencv_contrib_python_headless=="4.10.0.84"
 RUN poetry install --no-interaction --no-ansi --no-root
