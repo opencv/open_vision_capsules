@@ -13,6 +13,7 @@ from .options import (
     EnumOption,
     IntOption,
     BoolOption,
+    TextOption,
     Option,
     common_detector_options,
     OPTION_TYPE
