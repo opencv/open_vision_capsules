@@ -9,6 +9,7 @@ en:
       commands:
         capsule_packaging
         capsule_inference
+        devices
 
       Examples:
         openvisioncapsule-tools capsule_packaging

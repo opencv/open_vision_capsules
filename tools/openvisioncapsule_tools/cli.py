@@ -10,6 +10,7 @@ import yaml
 from openvisioncapsule_tools import print_utils, command_utils
 from openvisioncapsule_tools.capsule_packaging import capsule_packaging
 from openvisioncapsule_tools.capsule_infer import capsule_infer
+from openvisioncapsule_tools.devices import devices
 
 
 def add_translations(translations, prefix=""):
