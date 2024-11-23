@@ -65,9 +65,9 @@ class DeviceMapper:
     @staticmethod
     def map_to_all_gpus(cpu_fallback=True) -> 'DeviceMapper':
         def filter_func(devices):
-            gpu_devices = [d for d in devices if d.startswith("GPU:")]
+            gpu_devices = [d for d in devices if d.startswith("GPU")]
             if not gpu_devices and cpu_fallback:
-                return ["CPU:0"]
+                return map_to_single_cpu()
             return gpu_devices
 
         return DeviceMapper(filter_func=filter_func)
