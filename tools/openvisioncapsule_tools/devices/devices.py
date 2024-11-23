@@ -6,6 +6,9 @@ import logging
 import sys
 logging.basicConfig(format='[ %(levelname)s ] %(message)s', level=logging.INFO, stream=sys.stdout)
 
+import os
+import subprocess
+
 logging.info(f"import vcap ... ...")
 from vcap import __version__ as vcap_version
 from vcap.device_mapping import DeviceMapper, get_all_devices
@@ -72,7 +75,7 @@ def torch_devices():
     logging.info(f"built-in CUDA:{cuda_version}")
     if torch.cuda.is_available():
         for i in range(torch.cuda.device_count()):
-            logging.info(f"    GPU {i}                   : {torch.cuda.get_device_name(i)}")
+            logging.info(f"    GPU:{i}                   : {torch.cuda.get_device_name(i)}")
         logging.info(f"    Current device          : {torch.cuda.current_device()}")
     
 
@@ -93,7 +96,7 @@ def nv_devices():
     logging.info(f"pynvml {nvml_version}")
     for i in range(deviceCount):
         handle = nvmlDeviceGetHandleByIndex(i)
-        logging.info(f"    GPU {i}                   : {nvmlDeviceGetName(handle)}")
+        logging.info(f"    GPU:{i}                   : {nvmlDeviceGetName(handle)}")
     nvmlShutdown()
 
 
@@ -120,8 +123,11 @@ def vcap_devices():
     single_cpu = DeviceMapper.map_to_single_cpu().filter_func(all_devices)
     openvino_devices = DeviceMapper.map_to_openvino_devices().filter_func(all_devices)
 
+    devices_by_priority = os.environ.get("OPENVINO_DEVICE_PRIORITY", "CPU,HDDL").split(",")
+
     logging.info(f'vcap {vcap_version}')
     logging.info(f'TF, none-CPU Openvino devices {all_devices}')
+    logging.info(f'    OPENVINO_DEVICE_PRIORITY: {devices_by_priority}')
     logging.info(f'    map_to_all_gpus         : {all_gpus}')
     logging.info(f'    map_to_single_cpu       : {single_cpu}')
     logging.info(f'    map_to_openvino_devices : {openvino_devices}')
@@ -130,29 +136,43 @@ def vcap_devices():
         openvino_device_name(device)
 
 
+def get_ubuntu_version():
+    try:
+        with open('/etc/os-release') as f:
+            lines = f.readlines()
+            for line in lines:
+                if "VERSION=" in line:
+                    version = line.strip()
+    except FileNotFoundError:
+        return "/etc/os-release not found."
+
+    version_number = version.split('=')[1].strip('"')
+    return version_number
+
+
 @command("devices")
 def devices_main():
-    # import pycuda.driver as cuda
-    # import pycuda.autoinit
-
-    # print(f"CUDA version: {cuda.get_version()}")
-
-    import subprocess
 
     try:
         result = subprocess.run(['nvidia-smi'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        print(result.stdout)
+        logging.info(result.stdout)
     except FileNotFoundError:
-        print("nvidia-smi command not found. Ensure NVIDIA drivers are installed.")
+        logging.info("nvidia-smi not found.")
+
+    logging.info(f"Ubuntu {get_ubuntu_version()}")
+    kernel_version = os.uname().release
+    logging.info(f"Kernel {kernel_version}")
+    logging.info(f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")
+    logging.info("")
 
     nv_devices()
-    logging.info(f"\n")
+    logging.info("")
     ov_devices()
-    logging.info(f"\n")
+    logging.info("")
     torch_devices()
-    logging.info(f"\n")
+    logging.info("")
     tf_devices()
-    logging.info(f"\n")
+    logging.info("")
     vcap_devices()
 
 
