@@ -30,8 +30,10 @@ logical_devices = tf.config.list_logical_devices()
 logging.info(f"import pynvml ... ...")
 from pynvml import __version__ as nvml_version
 from pynvml import nvmlInit, nvmlDeviceGetCount, nvmlDeviceGetHandleByIndex, nvmlShutdown, nvmlDeviceGetName
+import ctypes
 
 logging.info(f"import end.")
+
 
 def tf_physical_device_details(devices):
     for device in devices:
@@ -43,12 +45,15 @@ def tf_physical_device_details(devices):
 
 
 def tf_devices():
+    cuda_version = tf.sysconfig.get_build_info().get('cuda_version', None)
 
     local_devices = [x.name for x in local_device_protos]
     logging.info(f'tensorflow {tf.__version__}')
-    logging.info(f'   local devices            : {local_devices}')
+    logging.info(f'built-in CUDA: {cuda_version}')
+    logging.info(f'local devices {local_devices}')
     for device in local_device_protos:
-        logging.info(f"    {device.name}           : {device.device_type}, {device.physical_device_desc}")
+        device_name = device.name.replace("/device:", "")
+        logging.info(f"    {device_name}                   : {device.device_type}")
 
     physical_devices = tf.config.list_physical_devices()
     logging.info(f'    phsical devices         : {physical_devices}')
@@ -58,17 +63,34 @@ def tf_devices():
 
 
 def torch_devices():
+    if torch.cuda.is_available():
+        cuda_version = torch.version.cuda
+    else:
+        cuda_version = None
+
     logging.info(f"torch {torch.__version__}")
+    logging.info(f"built-in CUDA:{cuda_version}")
     if torch.cuda.is_available():
         for i in range(torch.cuda.device_count()):
             logging.info(f"    GPU {i}                   : {torch.cuda.get_device_name(i)}")
         logging.info(f"    Current device          : {torch.cuda.current_device()}")
     
 
-def nvml_devices():
+def ctypes_get_cuda_driver_version():
+    lib = ctypes.CDLL('libcuda.so')  # For Linux
+    # lib = ctypes.windll.LoadLibrary('nvcuda.dll')  # For Windows
+    version = ctypes.c_int()
+    lib.cuDriverGetVersion(ctypes.byref(version))
+    return version.value
+
+
+def nv_devices():
+    driver_version = ctypes_get_cuda_driver_version()
+
     nvmlInit()
     deviceCount = nvmlDeviceGetCount()
-    logging.info(f"pynvml : {nvml_version}")
+    logging.info(f"ctypes CUDA Driver Version {driver_version // 1000}.{(driver_version % 1000) // 10}")
+    logging.info(f"pynvml {nvml_version}")
     for i in range(deviceCount):
         handle = nvmlDeviceGetHandleByIndex(i)
         logging.info(f"    GPU {i}                   : {nvmlDeviceGetName(handle)}")
@@ -95,13 +117,13 @@ def ov_devices():
 
 def vcap_devices():
     all_gpus = DeviceMapper.map_to_all_gpus().filter_func(all_devices)
-    single_gpu = DeviceMapper.map_to_single_cpu().filter_func(all_devices)
+    single_cpu = DeviceMapper.map_to_single_cpu().filter_func(all_devices)
     openvino_devices = DeviceMapper.map_to_openvino_devices().filter_func(all_devices)
 
-    logging.info(f'VisionCapsule {vcap_version}')
-    logging.info(f'All devices {all_devices}')
+    logging.info(f'vcap {vcap_version}')
+    logging.info(f'TF, none-CPU Openvino devices {all_devices}')
     logging.info(f'    map_to_all_gpus         : {all_gpus}')
-    logging.info(f'    map_to_single_cpu       : {single_gpu}')
+    logging.info(f'    map_to_single_cpu       : {single_cpu}')
     logging.info(f'    map_to_openvino_devices : {openvino_devices}')
 
     for device in openvino_devices:
@@ -110,16 +132,28 @@ def vcap_devices():
 
 @command("devices")
 def devices_main():
-    logging.info(f"\n")
-    vcap_devices()
+    # import pycuda.driver as cuda
+    # import pycuda.autoinit
+
+    # print(f"CUDA version: {cuda.get_version()}")
+
+    import subprocess
+
+    try:
+        result = subprocess.run(['nvidia-smi'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        print(result.stdout)
+    except FileNotFoundError:
+        print("nvidia-smi command not found. Ensure NVIDIA drivers are installed.")
+
+    nv_devices()
     logging.info(f"\n")
     ov_devices()
-    logging.info(f"\n")
-    nvml_devices()
     logging.info(f"\n")
     torch_devices()
     logging.info(f"\n")
     tf_devices()
+    logging.info(f"\n")
+    vcap_devices()
 
 
 if __name__ == "__main__":
