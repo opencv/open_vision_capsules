@@ -31,8 +31,13 @@ logging.info(f"call tensorflow list_logical_devices ... ...")
 logical_devices = tf.config.list_logical_devices()
 
 logging.info(f"import pynvml ... ...")
-from pynvml import __version__ as nvml_version
-from pynvml import nvmlInit, nvmlDeviceGetCount, nvmlDeviceGetHandleByIndex, nvmlShutdown, nvmlDeviceGetName
+try:
+    from pynvml import __version__ as nvml_version
+    from pynvml import nvmlInit, nvmlDeviceGetCount, nvmlDeviceGetHandleByIndex, nvmlShutdown, nvmlDeviceGetName
+    pynvml_available = True
+except Exception as e:
+    pynvml_available = False
+    logging.info(f"pynvml not available")
 import ctypes
 
 logging.info(f"import end.")
@@ -80,8 +85,13 @@ def torch_devices():
     
 
 def ctypes_get_cuda_driver_version():
-    lib = ctypes.CDLL('libcuda.so')  # For Linux
-    # lib = ctypes.windll.LoadLibrary('nvcuda.dll')  # For Windows
+    try:
+        lib = ctypes.CDLL('libcuda.so')  # For Linux
+        # lib = ctypes.windll.LoadLibrary('nvcuda.dll')  # For Windows
+    except Exception as e:
+        logging.info(f"ctypes CUDA Driver {e}")
+        return None
+
     version = ctypes.c_int()
     lib.cuDriverGetVersion(ctypes.byref(version))
     return version.value
@@ -89,19 +99,44 @@ def ctypes_get_cuda_driver_version():
 
 def nv_devices():
     driver_version = ctypes_get_cuda_driver_version()
+    if driver_version:
+        logging.info(f"ctypes CUDA Driver Version {driver_version // 1000}.{(driver_version % 1000) // 10}")
 
-    nvmlInit()
-    deviceCount = nvmlDeviceGetCount()
-    logging.info(f"ctypes CUDA Driver Version {driver_version // 1000}.{(driver_version % 1000) // 10}")
-    logging.info(f"pynvml {nvml_version}")
-    for i in range(deviceCount):
-        handle = nvmlDeviceGetHandleByIndex(i)
-        logging.info(f"    GPU:{i}                   : {nvmlDeviceGetName(handle)}")
-    nvmlShutdown()
+    if pynvml_available:
+        nvmlInit()
+        deviceCount = nvmlDeviceGetCount()
+        logging.info(f"pynvml {nvml_version}")
+        for i in range(deviceCount):
+            handle = nvmlDeviceGetHandleByIndex(i)
+            logging.info(f"    GPU:{i}                   : {nvmlDeviceGetName(handle)}")
+        nvmlShutdown()
+    else:
+        logging.info(f"pynvml not available")
+
+
+def get_package_version(package_name):
+    try:
+        result = subprocess.run(
+            ["dpkg-query", "-W", "-f=${Version}", package_name],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+        return f"{package_name} not installed"
+    except Exception as e:
+        return f"Error: {e}"
 
 
 def openvino_device_name(device):
     core = ov.Core()
+
+    if device.startswith('MULTI:'):
+        # Extract individual devices from MULTI
+        devices = device[6:].split(',')
+        for individual_device in devices:
+            openvino_device_name(individual_device)  # Recursive call for each device
+        return
+
     property_key = 'FULL_DEVICE_NAME'
     try:
         property_val = core.get_property(device, property_key)
@@ -113,6 +148,7 @@ def openvino_device_name(device):
 def ov_devices():
     available_devices = ov.runtime.Core().available_devices
     logging.info(f'Openvino {ov.__version__}')
+    logging.info(f'intel-opencl-icd {get_package_version("intel-opencl-icd")}')
     logging.info(f'Available devices {available_devices}')
     for device in available_devices: # openvino_devices:
         openvino_device_name(device)
@@ -126,8 +162,8 @@ def vcap_devices():
     devices_by_priority = os.environ.get("OPENVINO_DEVICE_PRIORITY", "CPU,HDDL").split(",")
 
     logging.info(f'vcap {vcap_version}')
-    logging.info(f'TF, none-CPU Openvino devices {all_devices}')
-    logging.info(f'    OPENVINO_DEVICE_PRIORITY: {devices_by_priority}')
+    logging.info(f'tensorflow & none-CPU Openvino devices {all_devices}')
+    logging.info(f'    OPENVINO_DEVICE_PRIORITY {devices_by_priority}')
     logging.info(f'    map_to_all_gpus         : {all_gpus}')
     logging.info(f'    map_to_single_cpu       : {single_cpu}')
     logging.info(f'    map_to_openvino_devices : {openvino_devices}')
@@ -175,6 +211,7 @@ def devices_main():
     logging.info("")
     vcap_devices()
 
+    logging.info(f"devices done.")
 
 if __name__ == "__main__":
     # devices_main()
