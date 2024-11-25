@@ -148,11 +148,13 @@ def openvino_device_name(device):
 
 
 def ov_devices():
+    # Below is same as
+    # python3 -c "from openvino.runtime import Core; print(Core().available_devices)"
     available_devices = ov.runtime.Core().available_devices
     logging.info(f'Openvino {ov.__version__}')
     logging.info(f'intel-opencl-icd {get_package_version("intel-opencl-icd")}')
     logging.info(f'Available devices {available_devices}')
-    for device in available_devices: # openvino_devices:
+    for device in available_devices:
         openvino_device_name(device)
 
 
@@ -170,9 +172,6 @@ def vcap_devices():
     logging.info(f'    map_to_single_cpu       : {single_cpu}')
     logging.info(f'    map_to_openvino_devices : {openvino_devices}')
 
-    for device in openvino_devices:
-        openvino_device_name(device)
-
 
 def get_ubuntu_version():
     try:
@@ -188,33 +187,52 @@ def get_ubuntu_version():
     return version_number
 
 
-def parse_intel_generation(cpu_info):
-    # Regular expression to match Intel Core processors
-    match = re.search(r'i\d-(\d)(\d{3,4})', cpu_info)
-    if match:
-        gen_num = int(match.group(1))
-        return f"{gen_num}th Gen"
-    return "Unknown Generation"
+def parse_intel_generation(model_name):
+    gen_match = re.search(r'(\d+)(?:th|st|nd|rd)?\s*Gen', model_name, re.IGNORECASE)
+    if gen_match:
+        return int(gen_match.group(1))
+
+    model_match = re.search(r'i[357]-(\d{4,5})', model_name)
+    if model_match:
+        model_number = int(model_match.group(1))
+        return int(str(model_number)[0]) if model_number > 13 else model_number
+
+    return None
 
 
 def get_cpu_model():
-    cpu_info = "not found"
-    with open('/proc/cpuinfo', 'r') as f:
-        for line in f:
-            if line.startswith('model name'):
-                cpu_info = line.split(':')[1].strip()
-                generation = parse_intel_generation(cpu_info)
-                cpu_info = f'{cpu_info}, {generation}'
-                break
+    try:
+        with open('/proc/cpuinfo', 'r') as f:
+            cpu_info = f.read()
 
-    return cpu_info
+        model_name = re.search(r'model name\s*:\s*(.*)', cpu_info).group(1)
+        gen_number = parse_intel_generation(model_name)
+
+        if gen_number:
+            gen_names = {
+                3: "Ivy Bridge", 4: "Haswell", 5: "Broadwell", 6: "Skylake",
+                7: "Kaby Lake", 8: "Coffee Lake", 9: "Coffee Lake Refresh",
+                10: "Comet Lake or Ice Lake", 11: "Rocket Lake or Tiger Lake",
+                12: "Alder Lake", 13: "Raptor Lake"
+            }
+
+            gen_name = gen_names.get(gen_number, "Unknown")
+
+            cpu_model = f"{model_name}, {gen_number}th Gen {gen_name}"
+        else:
+            cpu_model = f"{model_name}"
+
+    except Exception as e:
+        cpu_model = {"error": f"{e}"}
+
+    return cpu_model
 
 
-def get_gpu_model():
+def get_nv_gpu_model():
     try:
         gpu_model = subprocess.check_output(["nvidia-smi", "--query-gpu=gpu_name", "--format=csv,noheader"]).decode('utf-8').strip()
     except Exception as e:
-        logging.info("nvidia-smi {e}")
+        gpu_model = 'Not found'
     return gpu_model
 
 
@@ -223,12 +241,12 @@ def get_platform_info():
         "Node": platform.node(),
     }
 
-    platform_info["CPU Model"] = get_cpu_model()
+    platform_info["CPU"] = get_cpu_model()
 
     if hasattr(platform, "cpu_count"):
         platform_info["CPU Count"] = platform.cpu_count()
 
-    platform_info["GPU Model"] = get_gpu_model()
+    platform_info["NVidia GPU"] = get_nv_gpu_model()
 
     if hasattr(platform, "python_compiler"):
         platform_info["Python Compiler"] = platform.python_compiler()
