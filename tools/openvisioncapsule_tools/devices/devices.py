@@ -8,6 +8,8 @@ logging.basicConfig(format='[ %(levelname)s ] %(message)s', level=logging.INFO, 
 
 import os
 import subprocess
+import platform
+import re
 
 logging.info(f"import vcap ... ...")
 from vcap import __version__ as vcap_version
@@ -179,26 +181,71 @@ def get_ubuntu_version():
             for line in lines:
                 if "VERSION=" in line:
                     version = line.strip()
-    except FileNotFoundError:
-        return "/etc/os-release not found."
+    except Exception as e:
+        return "/etc/os-release: {e}"
 
     version_number = version.split('=')[1].strip('"')
     return version_number
 
 
+def parse_intel_generation(cpu_info):
+    # Regular expression to match Intel Core processors
+    match = re.search(r'i\d-(\d)(\d{3,4})', cpu_info)
+    if match:
+        gen_num = int(match.group(1))
+        return f"{gen_num}th Gen"
+    return "Unknown Generation"
+
+
+def get_cpu_model():
+    cpu_info = "not found"
+    with open('/proc/cpuinfo', 'r') as f:
+        for line in f:
+            if line.startswith('model name'):
+                cpu_info = line.split(':')[1].strip()
+                generation = parse_intel_generation(cpu_info)
+                cpu_info = f'{cpu_info}, {generation}'
+                break
+
+    return cpu_info
+
+
+def get_gpu_model():
+    try:
+        gpu_model = subprocess.check_output(["nvidia-smi", "--query-gpu=gpu_name", "--format=csv,noheader"]).decode('utf-8').strip()
+    except Exception as e:
+        logging.info("nvidia-smi {e}")
+    return gpu_model
+
+
+def get_platform_info():
+    platform_info = {
+        "Node": platform.node(),
+    }
+
+    platform_info["CPU Model"] = get_cpu_model()
+
+    if hasattr(platform, "cpu_count"):
+        platform_info["CPU Count"] = platform.cpu_count()
+
+    platform_info["GPU Model"] = get_gpu_model()
+
+    if hasattr(platform, "python_compiler"):
+        platform_info["Python Compiler"] = platform.python_compiler()
+
+    return platform_info
+
+
 @command("devices")
 def devices_main():
-
-    try:
-        result = subprocess.run(['nvidia-smi'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        logging.info(result.stdout)
-    except FileNotFoundError:
-        logging.info("nvidia-smi not found.")
-
+    logging.info("")
+    platform_info = get_platform_info()
+    for key, value in platform_info.items():
+        logging.info(f"{key}: {value}")
+    logging.info(f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")
     logging.info(f"Ubuntu {get_ubuntu_version()}")
     kernel_version = os.uname().release
     logging.info(f"Kernel {kernel_version}")
-    logging.info(f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")
     logging.info("")
 
     nv_devices()
@@ -211,7 +258,7 @@ def devices_main():
     logging.info("")
     vcap_devices()
 
-    logging.info(f"devices done.")
+    logging.info(f"Done.")
 
 if __name__ == "__main__":
     # devices_main()
