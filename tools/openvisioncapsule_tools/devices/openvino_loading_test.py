@@ -18,7 +18,7 @@ def create_dummy_model():
     constant = ops.constant(2, Type.f32)
     result = ops.multiply(input, constant)
     model = Model(result, [input], "dummy_model")
-    return model
+    return model, input_shape
 
 def load_model(core, model_path):
     logger.info(f"Loading model from {model_path}")
@@ -40,21 +40,23 @@ def main():
     # Load model or create dummy model
     if args.model:
         model = load_model(core, args.model)
+        input_layer = model.input(0)
+        input_shape = input_layer.shape
         num = 100
     else:
         logger.info("No model specified, creating dummy model")
-        model = create_dummy_model()
+        model, input_shape = create_dummy_model()
         num = 1000
 
     if args.num:
         num = args.num
 
     # Compile the model for the specified device
-    logger.info(f"Compiling model for {args.device}")
+    logger.info(f"Compiling model for {args.device}, shape {input_shape}")
     compiled_model = core.compile_model(model, args.device)
 
     # Create a random input tensor (adjust shape if needed)
-    input_tensor = np.random.random((1, 224, 224, 3)).astype(np.float32)
+    input_tensor = np.random.random(input_shape).astype(np.float32)
 
     logger.info(f"Start Inference {num}")
     start_time = time.time()
