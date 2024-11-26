@@ -23,6 +23,11 @@ sys.path.insert(0, parent_dir)
 
 from openvisioncapsule_tools.print_module_info import print_module_info
 
+
+def is_display_available():
+    return "DISPLAY" in os.environ
+
+
 def update_options(default_options, input_options):
     capsule_options = {}
     for option_name, val in default_options.items():
@@ -109,7 +114,10 @@ def capsule_inference(packaged_capsule_path, unpackaged_capsule_path, image_path
         if wait_time is not None:
             if results is not None:
                 [print(f"Results: {result}") for result in results]
-            cv2.imshow("Results", image)
+            if is_display_available():
+                cv2.imshow("Results", image)
+            else:
+                print('Display is not available')
             cv2.waitKey(wait_time)
 
     return capsule_results
