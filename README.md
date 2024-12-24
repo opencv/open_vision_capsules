@@ -31,7 +31,7 @@ Take a look at the [documentation here][docs].
 A couple example capsules are available under `vcap/examples`, demonstrating
 how to create classifier and detector capsules from TensorFlow models.
 
-# Installation
+# Installation: vcap & vcap_utils
 
 To install OpenVisionCapsules locally, clone the repository and run the
 following commands to install the `vcap` and `vcap-utils` packages in the
@@ -41,12 +41,13 @@ current environment.
 Installing both packages at the same time breaks setuptools_scm. See:
 https://github.com/pypa/setuptools_scm/issues/454
 -->
+
 ```
 pip3 install -e ./vcap
 pip3 install -e ./vcap_utils
 ```
 
-# Examples
+# Examples & Tests
 
 To make use of the example capsules in the `vcap/examples/` directory, make 
 sure to run the tests with pytest (from the root of the repo). The tests
@@ -64,7 +65,6 @@ A repository of open source capsules can be found [here][capsule_zoo].
 [docs]: https://openvisioncapsules.readthedocs.io/en/latest/
 [capsule_zoo]: https://github.com/aotuai/capsule_zoo
 
-capsule inference test,
-```
-python3 tools/openvisioncapsule_tools/capsule_infer/capsule_infer.py --capsule ../capsule-zoo/capsules/detector_person_vehicle_bike_openvino  --images tests/test_images/two_people.jpg
-```
+# openvisioncapsule-tools
+
+Refer to tools/README.md
