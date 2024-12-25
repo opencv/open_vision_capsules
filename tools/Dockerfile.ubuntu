@@ -27,4 +27,7 @@ RUN python${PYTHON_VERSION} -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 # Upgrade pip and install setuptools and wheel within the virtual environment
-RUN pip install --upgrade pip setuptools wheel
+RUN pip install --upgrade \
+    pip==24.3.1 \
+    setuptools==73.0.1 \
+    wheel==0.45.1

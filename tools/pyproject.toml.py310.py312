@@ -14,7 +14,7 @@ python = "^3.9,<4.0"
 PyYAML = "^6.0.2"
 Cython = "0.29.30"
 matplotlib = "3.5.1"
-numpy = "*" # ">=1.19.2,<1.20.0"
+numpy = ">=1.19.2,<1.20.0"
 opencv_contrib_python = "*"
 opencv_contrib_python_headless = "*"
 openvino = "2024.1.0"
@@ -25,6 +25,7 @@ setuptools = "73.0.1"
 tools = "0.1.9"
 tqdm = "4.54.1"
 vcap = "0.3.8.1"
+torch = "1.9.0"
 
 [tool.poetry.scripts]
 openvisioncapsule-tools = 'openvisioncapsule_tools.cli:cli_main'

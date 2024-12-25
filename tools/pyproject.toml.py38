@@ -26,6 +26,7 @@ setuptools = "73.0.1"
 tools = "0.1.9"
 tqdm = "4.54.1"
 vcap = "0.3.8.1"
+torch = "1.9.0"
 
 [tool.poetry.scripts]
 openvisioncapsule-tools = 'openvisioncapsule_tools.cli:cli_main'
