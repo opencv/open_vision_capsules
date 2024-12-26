@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "openvisioncapsule-tools"
-version = "0.5.post310312"
+version = "0.6"
 description = "A tool to help users to package, test OpenVisionCapsules"
 authors = ["Stephen Li <stephen@aotu.ai>"]
 license = "BSD License"
