@@ -13,7 +13,7 @@ test_packages = ["pytest", "mock"]
 PRE_RELEASE_SUFFIX = os.environ.get("PRE_RELEASE_SUFFIX", "")
 
 setup(
-    name='vcap-utils',
+    name='vcap_utils',
     description="Utilities for creating OpenVisionCapsules easily in Python",
     author="Aotu.ai",
     packages=find_namespace_packages(include=["vcap_utils*"]),
