@@ -21,6 +21,7 @@ from vcap import (
     FloatOption,
     IntOption,
     BoolOption,
+    TextOption,
     EnumOption)
 from vcap.loading.vcap_packaging import CAPSULE_EXTENSION, package_capsule
 from vcap.testing import load_capsule_with_one_device
@@ -77,6 +78,8 @@ def make_capsule_options(capsule: BaseCapsule) -> Dict[str, OPTION_TYPE]:
 
         elif isinstance(opt, BoolOption):
             possible_vals += [True, False]
+        elif isinstance(opt, TextOption):
+            possible_vals += ["", None]
         elif isinstance(opt, EnumOption):
             possible_vals += opt.choices
         else:
