@@ -21,8 +21,8 @@ setup(
 
     install_requires=[
         "pycryptodomex==3.9.7",
-        "scipy==1.4.1",
-        "scikit-learn==0.22.2",
+        "scipy>=1.5.4",
+        "scikit-learn>=0.24.0,<1.0.0",
         "numpy>=1.16,<2",
         "tensorflow~=2.5.0",
     ],
