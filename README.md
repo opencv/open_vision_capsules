@@ -51,6 +51,12 @@ cd vcap_utils
 python3 setup.py sdist bdist_wheel 
 ```
 
+Clean up the build
+
+```
+git clean -fdx
+```
+
 # Installation: vcap & vcap_utils
 
 To install OpenVisionCapsules locally, clone the repository and run the
@@ -72,6 +78,27 @@ Or install wheels from build,
 ```
 pip3 install vcap/dist/vcap-0.5-py3-none-any.whl
 pip3 install vcap_utils/dist/vcap_utils-0.5-py3-none-any.whl
+```
+
+# Upload to pypi with python twine
+
+Install twine,
+
+```
+pip3 install --upgrade twine==6.0.1 packaging==21.3
+```
+
+Or
+
+```
+pip3 install --upgrade twine==6.1.0 packaging==24.1
+```
+
+Upload,
+
+```
+python3 -m twine upload vcap/dist/*
+python3 -m twine upload vcap_utils/dist/*
 ```
 
 # Examples & Tests

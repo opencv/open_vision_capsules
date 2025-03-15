@@ -20,7 +20,7 @@ setup(
     version=about["__version__"] + PRE_RELEASE_SUFFIX,
 
     install_requires=[
-        "pycryptodomex==3.9.7",
+        "pycryptodomex>=3.9.7",
         "scipy>=1.5.4",
         "scikit-learn>=0.24.0,<1.0.0",
         "numpy>=1.16,<2",
