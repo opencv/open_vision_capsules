@@ -105,3 +105,24 @@ def _package_and_load_capsule(path: Path) -> Tuple[BaseCapsule, Path]:
         inference_mode=False)
 
     return capsule, packaged_capsule_path
+
+
+def test_package_leaves_out_bytecode_and_tool_files(tmp_path):
+    """Loading or editing a capsule leaves __pycache__ and similar files behind. They must not
+    end up in the package."""
+    capsule_dir = tmp_path / "detector_example"
+    (capsule_dir / "__pycache__").mkdir(parents=True)
+    (capsule_dir / "licenses").mkdir()
+    (capsule_dir / "capsule.py").write_text("# capsule")
+    (capsule_dir / "meta.conf").write_text("[about]\napi_compatibility_version = 0.3\n")
+    (capsule_dir / "licenses" / "model.LICENSE").write_text("licence")
+    (capsule_dir / "__pycache__" / "capsule.cpython-39.pyc").write_bytes(b"\0")
+    (capsule_dir / "helper.pyc").write_bytes(b"\0")
+    (capsule_dir / ".DS_Store").write_bytes(b"\0")
+
+    packaged = tmp_path / "detector_example.cap"
+    package_capsule(capsule_dir, packaged)
+
+    with ZipFile(packaged) as zf:
+        names = sorted(n for n in zf.namelist() if not n.endswith("/"))
+    assert names == ["capsule.py", "licenses/model.LICENSE", "meta.conf"]

@@ -19,6 +19,23 @@ META_FILE_NAME = "meta.conf"
 compatibility version of this capsule"""
 
 
+IGNORED_DIRECTORY_NAMES = {"__pycache__", ".git", ".ipynb_checkpoints"}
+"""Directories that are never packaged: Python byte code and tooling folders that appear when
+a capsule has been loaded or edited, and would otherwise end up inside the .cap."""
+
+IGNORED_FILE_NAMES = {".DS_Store", "Thumbs.db"}
+IGNORED_FILE_SUFFIXES = (".pyc", ".pyo")
+
+
+def _is_ignored(relative_path: Path) -> bool:
+    """Whether a file or directory (relative to the capsule directory) is left out of the package."""
+    return (
+        any(part in IGNORED_DIRECTORY_NAMES for part in relative_path.parts)
+        or relative_path.name in IGNORED_FILE_NAMES
+        or relative_path.name.endswith(IGNORED_FILE_SUFFIXES)
+    )
+
+
 class UnpackagedCapsuleError(Exception):
     pass
 
@@ -45,6 +62,8 @@ def package_capsule(unpackaged_dir: Path, output_file: Path, key=None):
     with ZipFile(saved_zip_bytes, "w") as capsule_file:
         for f in unpackaged_dir.glob("**/*"):
             relative_name = f.relative_to(unpackaged_dir)
+            if _is_ignored(relative_name):
+                continue
             capsule_file.write(f, relative_name)
 
     with output_file.open("wb") as output:

@@ -48,12 +48,13 @@ def cli_main():
         command = command_utils.by_name[args.command]
         command()
     else:
-        error_message = i18n.t("portal.unknown-command")
+        error_message = i18n.t("en.portal.unknown-command")
         error_message = error_message.format(command=args.command)
         print_utils.print_color(
             error_message, color=print_utils.Color.RED, file=sys.stderr
         )
         parser.print_help()
+        return 1
 
 
 _TRANSLATIONS_PATH = os.path.join(os.path.dirname(__file__), "translations")

@@ -116,9 +116,11 @@ def capsule_inference(packaged_capsule_path, unpackaged_capsule_path, image_path
                 [print(f"Results: {result}") for result in results]
             if is_display_available():
                 cv2.imshow("Results", image)
+                cv2.waitKey(wait_time)
             else:
+                # Do not wait for a key press without a display: nothing could ever send one,
+                # and the command would hang (containers, CI)
                 print('Display is not available')
-            cv2.waitKey(wait_time)
 
     return capsule_results
 

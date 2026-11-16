@@ -87,3 +87,12 @@ Run the module
 openvisioncapsule-tools
 ```
 
+# Running the tests
+
+The tests drive the installed `openvisioncapsule-tools` command, so install the built package first
+(Python 3.9; see `PUBLISHING.md` for the build steps), then run
+
+```shell
+cd tools
+python -m pytest tests -v
+```
