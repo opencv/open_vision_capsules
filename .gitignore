@@ -8,3 +8,4 @@ __pycache__/
 .idea
 .eggs/
 _build/
+tools/dist/

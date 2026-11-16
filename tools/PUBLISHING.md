@@ -14,24 +14,20 @@ verified for the 0.6.x line; newer Python versions cannot install `numpy<1.20`.
 ## Before publishing
 
 1. Bump `version` in the pyproject variant you are publishing (and keep the two lines distinct: 0.5.x / 0.6.x).
-2. Run the tests against the **built wheel**, in a clean environment (CI does this in `.github/workflows/tools.yml`):
+2. Build and test in Docker, from the repository root (see `tools/README.md`). It builds the wheel and sdist, installs the wheel
+   into a clean Python 3.9 image, runs `tools/tests` against it, and exports `tools/dist/` only if every test passes:
 
    ```shell
-   cd tools
-   cp pyproject.toml.py310.py312 pyproject.toml     # restore with git checkout afterwards if it is tracked
-   poetry build
-   python3.9 -m venv /tmp/tools-venv
-   /tmp/tools-venv/bin/pip install dist/*.whl pytest
-   /tmp/tools-venv/bin/python -m pytest tests -v
+   docker build --file tools/Dockerfile.build --output type=local,dest=tools/dist .
+   pip install twine && twine check tools/dist/*
    ```
 
 ## Publish
 
-1. **TestPyPI first.** `poetry config repositories.testpypi https://test.pypi.org/legacy/`, then
-   `poetry publish -r testpypi` (token in `~/.pypirc` or `POETRY_PYPI_TOKEN_TESTPYPI`).
+1. **TestPyPI first.** `twine upload --repository testpypi tools/dist/*` (token in `~/.pypirc`).
 2. Install from TestPyPI into a clean Python 3.9 environment and rerun the tests there:
    `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple openvisioncapsule-tools==<version>`
-3. Publish to PyPI: `poetry publish` (token in `~/.pypirc` or `POETRY_PYPI_TOKEN_PYPI`).
+3. Publish to PyPI: `twine upload tools/dist/*` (token in `~/.pypirc`).
 4. Tag the release: `git tag tools-v<version> && git push origin tools-v<version>`.
 5. Check: `pip install openvisioncapsule-tools==<version>` in a clean Python 3.9 environment resolves `openvino` 2024.x and
    `openvisioncapsule-tools capsule_packaging --help` works.

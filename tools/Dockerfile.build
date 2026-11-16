@@ -1,0 +1,38 @@
+# Build, test and export openvisioncapsule-tools. Run from the repository root:
+#
+#   0.6.x (Python 3.9):  docker build -f tools/Dockerfile.build --output type=local,dest=tools/dist .
+#   0.5.x (Python 3.8):  docker build -f tools/Dockerfile.build --output type=local,dest=tools/dist \
+#                          --build-arg PYTHON_VERSION=3.8 --build-arg PYPROJECT=pyproject.toml.py38 .
+#
+# Stages: "build" (Python 3.12, only for Poetry) makes the wheel and sdist with Poetry; "test" installs the wheel into a clean
+# environment with the target Python (3.9 or 3.8) and runs tools/tests against it (the build fails if a test fails); "dist" holds only
+# the files that are exported. Nothing is read from the host except the repository.
+ARG PYTHON_VERSION=3.9
+
+# Poetry itself needs Python 3.10 or newer. The wheel is pure Python (py3-none-any) and its
+# Requires-Python comes from pyproject, so building on a newer Python does not change it.
+FROM python:3.12-slim AS build
+ARG PYPROJECT=pyproject.toml.py310.py312
+ARG POETRY_VERSION=2.4.0
+RUN pip install --no-cache-dir "poetry==${POETRY_VERSION}"
+WORKDIR /src
+COPY tools/${PYPROJECT} pyproject.toml
+COPY tools/README.md README.md
+COPY tools/openvisioncapsule_tools openvisioncapsule_tools
+RUN poetry build
+
+FROM python:${PYTHON_VERSION}-slim AS test
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+ && rm -rf /var/lib/apt/lists/*
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH" TF_CPP_MIN_LOG_LEVEL=3
+COPY --from=build /src/dist /dist
+RUN pip install --no-cache-dir --upgrade pip \
+ && pip install --no-cache-dir /dist/*.whl pytest mock
+COPY tools/tests /tests
+WORKDIR /tests
+RUN python -m pytest . -v
+
+FROM scratch AS dist
+COPY --from=test /dist /

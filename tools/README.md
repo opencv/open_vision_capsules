@@ -44,27 +44,21 @@ Optional image categories are as follows,
 
 # How to build openvisioncapsule-tools
 
-Copy the pyproject.toml for python version and use a matching UBUNTU_VERSION, for 20.04
+Build in Docker, so the result does not depend on what is installed on your machine. Run this from the
+repository root. It builds the wheel and sdist with Poetry, installs the wheel into a clean environment,
+runs `tools/tests` against it, and only then exports the files to `tools/dist/`:
 
 ```shell
-cp tools/pyproject.toml.py38 tools/pyproject.toml
+# 0.6.x line (Python 3.9, what the BrainFrame core runs)
+docker build --file tools/Dockerfile.build --output type=local,dest=tools/dist .
+
+# 0.5.x line (Python 3.8)
+docker build --file tools/Dockerfile.build --output type=local,dest=tools/dist \
+    --build-arg PYTHON_VERSION=3.8 --build-arg PYPROJECT=pyproject.toml.py38 .
 ```
 
- for 22.04 and newer,
+If a test fails, the build fails and nothing is exported. Publishing is described in `PUBLISHING.md`.
 
-```shell
-cp tools/pyproject.toml.py310.py312 tools/pyproject.toml
-```
-
-Build the environment with the following command, replace 20.04 with 22.04 or 24.04 as needed,
-
-```shell
-DOCKER_BUILDKIT=1 docker build --file tools/Dockerfile.build-env --build-arg UBUNTU_VERSION=20.04 --tag open_vision_capsule_env --no-cache .
-```
-Then build the openvisioncapsule-tools module
-```shell
-docker run -it --rm -v ./tools:/open_vision_capsules/tools -w /open_vision_capsules/tools open_vision_capsule_env:latest bash -c "poetry build"
-```
 # Test openvisioncapsule-tools module installation
 
 Build an Ubuntu image for testing the module installation with the following command, replace 20.04 with 22.04 or 24.04 as needed,
