@@ -46,18 +46,16 @@ Optional image categories are as follows,
 
 Build in Docker, so the result does not depend on what is installed on your machine. Run this from the
 repository root. It builds the wheel and sdist with Poetry, installs the wheel into a clean environment,
-runs `tools/tests` against it, and only then exports the files to `tools/dist/`:
+runs `tools/tests` against it, and only then exports the files to `dist/tools/`:
 
 ```shell
-# 0.6.x line (Python 3.9, what the BrainFrame core runs)
-docker build --file tools/Dockerfile.build --output type=local,dest=tools/dist .
-
-# 0.5.x line (Python 3.8)
-docker build --file tools/Dockerfile.build --output type=local,dest=tools/dist \
-    --build-arg PYTHON_VERSION=3.8 --build-arg PYPROJECT=pyproject.toml.py38 .
+bash ide_cli build tools            # 0.6.x line (Python 3.9, what the BrainFrame core runs)
+PY=3.8 bash ide_cli build tools     # 0.5.x line (Python 3.8)
+bash ide_cli shell tools            # a shell in the clean environment, with the wheel installed
 ```
 
-If a test fails, the build fails and nothing is exported. Publishing is described in `PUBLISHING.md`.
+If a test fails, the build fails and nothing is exported. `bash ide_cli` without arguments lists every command; the same commands work for
+`vcap` and `vcap_utils`. Publishing is described in `PUBLISHING.md`.
 
 # Test openvisioncapsule-tools module installation
 
@@ -72,7 +70,7 @@ docker run -it --rm -v ./tools:/open_vision_capsules/tools -w /open_vision_capsu
 ```
 Test the module installation in the docker container,
 ```shell
-pip install tools/dist/openvisioncapsule_tools-0.5-py3-none-any.whl
+pip install dist/tools/openvisioncapsule_tools-0.5-py3-none-any.whl
 ```
 
 Run the module

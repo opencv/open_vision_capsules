@@ -122,3 +122,16 @@ A repository of open source capsules can be found [here][capsule_zoo].
 # openvisioncapsule-tools
 
 Refer to tools/README.md
+
+## Building and testing the Python packages
+
+`vcap`, `vcap_utils` and `tools` (openvisioncapsule-tools) are built and tested in Docker with `ide_cli`:
+
+```shell
+bash ide_cli build              # all three, in dependency order, exported to dist/<module>
+bash ide_cli test vcap          # one module
+bash ide_cli shell vcap_utils   # a shell in a clean environment with the module installed
+bash ide_cli versions           # local versions next to what PyPI has
+```
+
+`bash ide_cli` lists every command. See `tools/PUBLISHING.md` for publishing.

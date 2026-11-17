@@ -1,0 +1,52 @@
+# Build, install and test a setuptools module of this repository (vcap, vcap_utils) in a clean environment.
+# Run from the repository root, normally through `bash ide_cli`:
+#
+#   docker build -f deployment/Dockerfile.build-setuptools --build-arg MODULE=vcap \
+#       --build-arg TEST_CMD="python -m pytest tests -q" --output type=local,dest=dist/vcap .
+#
+# Stages: "build" makes the wheel and sdist from the source tree, and also wheels of the modules in DEPS (what the module needs
+# or is tested with: vcap_utils depends on vcap, and vcap's example capsules import vcap_utils), so everything is tested
+# from the local source and not from PyPI; "env" installs them into a
+# clean virtual environment (use it with `ide_cli shell`); "test" runs TEST_CMD in that environment (the build fails if it
+# fails); "dist" holds only the files that are exported.
+ARG PYTHON_VERSION=3.9
+
+FROM python:${PYTHON_VERSION}-slim AS build
+ARG MODULE
+ARG DEPS=""
+RUN pip install --no-cache-dir build
+WORKDIR /src
+COPY vcap vcap
+COPY vcap_utils vcap_utils
+RUN mkdir /dist /deps \
+ && for m in ${DEPS}; do (cd "$m" && python -m build --wheel --outdir /deps .); done \
+ && cd "${MODULE}" && python -m build --wheel --sdist --outdir /dist .
+
+FROM python:${PYTHON_VERSION}-slim AS env
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+ && rm -rf /var/lib/apt/lists/*
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH" TF_CPP_MIN_LOG_LEVEL=3
+COPY --from=build /dist /dist
+COPY --from=build /deps /deps
+# The wheels first (the module's own last and forced, because a DEPS wheel may have pulled the same version number from PyPI); then the test tools, constrained to exactly what the wheels installed, so they can never change the
+# module's own dependencies (an unconstrained opencv pulled in numpy 2 and broke TensorFlow 2.5). opencv is vcap's "easy"
+# extra; its pinned version has no Python 3.9 wheel, so a newer build below 4.9 (numpy 1.x) is installed instead.
+RUN pip install --no-cache-dir --upgrade pip \
+ && if ls /deps/*.whl >/dev/null 2>&1; then pip install --no-cache-dir /deps/*.whl; fi \
+ && pip install --no-cache-dir --no-deps --force-reinstall /dist/*.whl \
+ && pip freeze > /constraints.txt \
+ && pip install --no-cache-dir -c /constraints.txt pytest mock "opencv-python-headless<4.9"
+
+FROM env AS test
+ARG TEST_CMD="python -c pass"
+# vcap's tests run from the repository root and use its example capsules
+WORKDIR /work
+COPY tests tests
+COPY vcap/examples vcap/examples
+COPY deployment/smoke_import.py /smoke_import.py
+RUN ${TEST_CMD}
+
+FROM scratch AS dist
+COPY --from=test /dist /

@@ -14,22 +14,27 @@ verified for the 0.6.x line; newer Python versions cannot install `numpy<1.20`.
 ## Before publishing
 
 1. Bump `version` in the pyproject variant you are publishing (and keep the two lines distinct: 0.5.x / 0.6.x).
-2. Build and test in Docker, from the repository root (see `tools/README.md`). It builds the wheel and sdist, installs the wheel
-   into a clean Python 3.9 image, runs `tools/tests` against it, and exports `tools/dist/` only if every test passes:
+2. Build and test in Docker with `ide_cli`, from the repository root. It builds the wheel and sdist, installs the wheel into a clean
+   Python 3.9 image, runs `tools/tests` against it, and exports `dist/tools/` only if every test passes (`PY=3.8` for the 0.5.x line):
 
    ```shell
-   docker build --file tools/Dockerfile.build --output type=local,dest=tools/dist .
-   pip install twine && twine check tools/dist/*
+   bash ide_cli build tools
+   bash ide_cli check tools        # twine check
+   bash ide_cli versions           # local version of vcap, vcap_utils and tools next to what PyPI has
    ```
 
 ## Publish
 
-1. **TestPyPI first.** `twine upload --repository testpypi tools/dist/*` (token in `~/.pypirc`).
+1. **TestPyPI first.** `bash ide_cli publish-test tools` (token in `~/.pypirc`; it lists the files and asks you to type the target name).
 2. Install from TestPyPI into a clean Python 3.9 environment and rerun the tests there:
    `pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple openvisioncapsule-tools==<version>`
-3. Publish to PyPI: `twine upload tools/dist/*` (token in `~/.pypirc`).
-4. Tag the release: `git tag tools-v<version> && git push origin tools-v<version>`.
+3. Publish to PyPI: `bash ide_cli publish tools`.
+4. Tag the release the way the earlier ones are named: `git tag capsule_tool_v<version> && git push origin capsule_tool_v<version>`
+   (`vcap` and `vcap_utils` releases are tagged `v<version>`; `.github/workflows/pre_release_suffix.py` reads those).
 5. Check: `pip install openvisioncapsule-tools==<version>` in a clean Python 3.9 environment resolves `openvino` 2024.x and
    `openvisioncapsule-tools capsule_packaging --help` works.
 
 A published version cannot be replaced or reused on PyPI, so always go through TestPyPI first.
+
+`vcap` and `vcap_utils` use the same commands (`bash ide_cli build vcap`, `publish vcap`, ...). Publish `vcap` first, then `vcap_utils`, then `tools`,
+since each depends on the one before it. Note that `.github/workflows/deploy.yml` also publishes `vcap` and `vcap_utils` from `master` with a `.devN` suffix.

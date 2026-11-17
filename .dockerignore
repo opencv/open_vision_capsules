@@ -1,0 +1,11 @@
+.git
+**/__pycache__
+**/*.egg-info
+**/*.pyc
+# build outputs of the host: the Docker builds make their own
+vcap/build
+vcap/dist
+vcap_utils/build
+vcap_utils/dist
+tools/dist
+dist

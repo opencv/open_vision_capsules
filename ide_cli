@@ -1,88 +1,160 @@
 #!/usr/bin/bash
 # Command line helper for open_vision_capsules (mirrors visioncapsule-marketplace/ide_cli).
-# Everything runs in Docker, so results do not depend on what is installed on this machine.
+# Everything is built and tested in Docker, so results do not depend on what is installed on this machine.
+#
+# One command works on one module, or on all of them:
+#
+#   bash ide_cli <command> [module]       module: vcap | vcap_utils | tools | all   (default: all)
+#   PY=3.8 bash ide_cli build tools       Python of the build/test environment (default 3.9)
+#
+# Modules (in dependency order; "all" uses this order):
+#   vcap        setuptools   the capsule library
+#   vcap_utils  setuptools   helpers for capsules, depends on vcap (built and tested against the LOCAL vcap source)
+#   tools       poetry       openvisioncapsule-tools: capsule_packaging, capsule_inference, ...
+#
+# Compared with brainframe-apps/scripts/ide_cli, which has one hand-written block per module and Ubuntu version
+# (build-<module>-env-2404, run-<module>-env-2404, build-<module>-2404, ...), the module is an argument here and the
+# per-module differences live in module_config() below. A new module is one new case there.
 
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
 CMD=$1
-shift
+MODULE_ARG=${2:-}
 
-# Which version line of openvisioncapsule-tools: 3.9 (0.6.x, default) or 3.8 (0.5.x)
 PY=${PY:-3.9}
-case $PY in
-    3.9) PYPROJECT=pyproject.toml.py310.py312 ;;
-    3.8) PYPROJECT=pyproject.toml.py38 ;;
-    *) echo "PY must be 3.9 or 3.8"; exit 1 ;;
-esac
-
-env_image=aotuai/open-vision-capsules-env:py${PY}
-dist_dir=tools/dist
+ALL_MODULES="vcap vcap_utils tools"
 pypirc=~/.pypirc
-build_args="--file tools/Dockerfile.build --build-arg PYTHON_VERSION=${PY} --build-arg PYPROJECT=${PYPROJECT}"
+
+# Sets: DOCKERFILE, BUILD_ARGS (array), DIST (export directory), PYPI_NAME, VERSION
+module_config() {
+    local m=$1
+    DIST=dist/$m
+    case $m in
+        vcap)
+            DOCKERFILE=deployment/Dockerfile.build-setuptools
+            # vcap's tests run from the repository root and download their models from S3; its example capsules import vcap_utils
+            BUILD_ARGS=(--build-arg MODULE=vcap --build-arg "DEPS=vcap_utils" --build-arg "TEST_CMD=python -m pytest tests -q")
+            PYPI_NAME=vcap
+            VERSION=$(sed -n 's/^__version__ *= *"\(.*\)"/\1/p' vcap/vcap/version.py)
+            ;;
+        vcap_utils)
+            DOCKERFILE=deployment/Dockerfile.build-setuptools
+            # no tests of its own: import every submodule, against the local vcap wheel
+            BUILD_ARGS=(--build-arg MODULE=vcap_utils --build-arg "DEPS=vcap" --build-arg "TEST_CMD=python /smoke_import.py vcap_utils")
+            PYPI_NAME=vcap-utils
+            VERSION=$(sed -n 's/^__version__ *= *"\(.*\)"/\1/p' vcap_utils/vcap_utils/version.py)
+            ;;
+        tools)
+            DOCKERFILE=tools/Dockerfile.build
+            case $PY in
+                3.9) BUILD_ARGS=(--build-arg PYPROJECT=pyproject.toml.py310.py312) ;;
+                3.8) BUILD_ARGS=(--build-arg PYPROJECT=pyproject.toml.py38) ;;
+                *) echo "tools supports PY=3.9 or PY=3.8"; return 1 ;;
+            esac
+            PYPI_NAME=openvisioncapsule-tools
+            VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "tools/${BUILD_ARGS[1]#PYPROJECT=}" | head -1)
+            ;;
+        *)
+            echo "Unknown module '$m' (vcap, vcap_utils, tools or all)"; return 1 ;;
+    esac
+    BUILD_ARGS+=(--build-arg "PYTHON_VERSION=$PY")
+}
+
+env_image() { echo "aotuai/open-vision-capsules-env:$1-py$PY"; }
+
+# The modules a command applies to: a given module, or all of them
+modules_of() {
+    if [ -z "$MODULE_ARG" ] || [ "$MODULE_ARG" = all ]; then echo $ALL_MODULES; else echo "$MODULE_ARG"; fi
+}
+
+# Run "$@" once per module; stop at the first failure
+for_each_module() {
+    local fn=$1 m
+    for m in $(modules_of); do
+        echo "=== $fn $m (Python $PY) ==="
+        module_config "$m" || return 1
+        $fn "$m" || return 1
+    done
+}
+
+do_env()   { docker build --file "$DOCKERFILE" "${BUILD_ARGS[@]}" --target env --tag "$(env_image "$1")" . ; }
+do_test()  { docker build --file "$DOCKERFILE" "${BUILD_ARGS[@]}" --target test --tag "$(env_image "$1")" . ; }
+do_build() {
+    rm -rf "$DIST"
+    docker build --file "$DOCKERFILE" "${BUILD_ARGS[@]}" --output "type=local,dest=$DIST" . || return 1
+    ls -l "$DIST"
+}
+do_check() {
+    [ -d "$DIST" ] || { echo "Nothing in $DIST; run: bash ide_cli build $1"; return 1; }
+    docker run --rm -v "$PWD/$DIST:/dist:ro" python:3.12-slim sh -c 'pip install -q twine 2>&1 | grep -v notice; twine check /dist/*'
+}
+do_down()  { docker rmi "$(env_image "$1")" 2>/dev/null; rm -rf "$DIST"; }
+
+do_publish() {
+    local target=$1 repo=$2 m=$3
+    [ -f "$pypirc" ] || { echo "$pypirc not found"; return 1; }
+    ls "$DIST"/*.whl >/dev/null 2>&1 || { echo "Nothing in $DIST; run: bash ide_cli build $m"; return 1; }
+    echo "About to upload $PYPI_NAME $VERSION to $target:"; ls "$DIST"
+    echo "A published version can never be replaced or reused."
+    read -r -p "Type '$target' to continue: " answer
+    [ "$answer" = "$target" ] || { echo "Cancelled"; return 1; }
+    docker run --rm -v "$PWD/$DIST:/dist:ro" -v "$pypirc:/root/.pypirc:ro" python:3.12-slim \
+        sh -c "pip install -q twine 2>&1 | grep -v notice; twine upload $repo /dist/*"
+}
+
+# Local version of every module next to what PyPI has, so a forgotten bump or publish is visible
+print_versions() {
+    local m pypi
+    printf "%-12s %-24s %-12s %s\n" module "pypi name" local "on PyPI (latest)"
+    for m in $ALL_MODULES; do
+        module_config "$m" >/dev/null 2>&1
+        pypi=$(curl -s --max-time 5 "https://pypi.org/pypi/$PYPI_NAME/json" | python3 -c 'import sys,json;print(json.load(sys.stdin)["info"]["version"])' 2>/dev/null || echo "?")
+        printf "%-12s %-24s %-12s %s\n" "$m" "$PYPI_NAME" "$VERSION" "$pypi"
+    done
+}
 
 case $CMD in
-    build-env)
-    # Clean Python environment with the tools wheel installed and the tests run against it.
-    docker build ${build_args} --target test --tag ${env_image} .
-    ;;
-
-    build)
-    # Build wheel + sdist, install the wheel in a clean env, run tools/tests, export to tools/dist
-    rm -rf ${dist_dir}
-    docker build ${build_args} --output type=local,dest=${dist_dir} . || exit 1
-    ls -l ${dist_dir}
-    ;;
-
-    test)
-    # Same as build, but exports nothing: only runs the tests.
-    docker build ${build_args} --target test --tag ${env_image} .
-    ;;
+    build-env)   for_each_module do_env ;;      # clean environment with the module installed, no tests
+    test)        for_each_module do_test ;;     # the same, then run the module's tests (fails if they fail)
+    build)       for_each_module do_build ;;    # wheel + sdist, tested, exported to dist/<module>
+    check)       for_each_module do_check ;;    # twine check on dist/<module>
+    down)        for_each_module do_down ;;
+    versions)    print_versions ;;
 
     shell)
-    docker run -it --rm ${env_image} bash
-    ;;
-
-    check)
-    # twine metadata check of tools/dist
-    docker run --rm -v "$PWD/${dist_dir}:/dist:ro" python:3.12-slim \
-        sh -c 'pip install -q twine && twine check /dist/*'
+    m=${MODULE_ARG:-tools}; [ "$m" = all ] && m=tools
+    module_config "$m" || exit 1
+    docker image inspect "$(env_image "$m")" >/dev/null 2>&1 || do_env "$m" || exit 1
+    docker run -it --rm "$(env_image "$m")" bash
     ;;
 
     publish-test|publish)
-    if [ ! -f ${pypirc} ]; then echo "${pypirc} not found"; exit 1; fi
-    if [ "$CMD" = publish-test ]; then repo="--repository testpypi"; target=TestPyPI; else repo=""; target=PyPI; fi
-    ls ${dist_dir}/*.whl >/dev/null 2>&1 || { echo "Nothing in ${dist_dir}; run: bash ide_cli build"; exit 1; }
-    echo "About to upload to ${target}:"; ls ${dist_dir}
-    echo "A published version can never be replaced or reused."
-    read -r -p "Type '${target}' to continue: " answer
-    [ "$answer" = "$target" ] || { echo "Cancelled"; exit 1; }
-    docker run --rm -v "$PWD/${dist_dir}:/dist:ro" -v "${pypirc}:/root/.pypirc:ro" python:3.12-slim \
-        sh -c "pip install -q twine && twine upload ${repo} /dist/*"
-    ;;
-
-    down)
-    echo -n "remove "
-    docker rmi ${env_image}
-    rm -rf ${dist_dir}
+    if [ -z "$MODULE_ARG" ] || [ "$MODULE_ARG" = all ]; then
+        echo "Name the module to publish: bash ide_cli $CMD <vcap|vcap_utils|tools>"
+        echo "(publish vcap before vcap_utils, and both before tools if tools needs the new versions)"
+        exit 1
+    fi
+    module_config "$MODULE_ARG" || exit 1
+    if [ "$CMD" = publish-test ]; then do_publish TestPyPI "--repository testpypi" "$MODULE_ARG"; else do_publish PyPI "" "$MODULE_ARG"; fi
     ;;
 
     *)
     echo "ide_cli: open_vision_capsules helper (Docker based)"
-    echo "Usage: [PY=3.9|3.8] bash ide_cli <command>"
-    echo "bash ide_cli build-env"
-    echo "    build the clean Python environment image with openvisioncapsule-tools installed and tested"
-    echo "bash ide_cli build"
-    echo "    build wheel and sdist, run the tests against the installed wheel, export to tools/dist"
-    echo "bash ide_cli test"
-    echo "    run the tools tests only (exports nothing)"
-    echo "bash ide_cli shell"
-    echo "    open a shell in the environment image"
-    echo "bash ide_cli check"
-    echo "    twine check on tools/dist"
-    echo "bash ide_cli publish-test"
-    echo "    upload tools/dist to TestPyPI (uses ~/.pypirc, asks to confirm)"
-    echo "bash ide_cli publish"
-    echo "    upload tools/dist to PyPI (uses ~/.pypirc, asks to confirm)"
-    echo "bash ide_cli down"
-    echo "    remove the environment image and tools/dist"
+    echo "Usage: [PY=3.9|3.8] bash ide_cli <command> [vcap|vcap_utils|tools|all]"
+    echo "bash ide_cli build-env [module]"
+    echo "    build the clean Python environment image with the module installed (no tests)"
+    echo "bash ide_cli test [module]"
+    echo "    build the environment image and run the module's tests in it"
+    echo "bash ide_cli build [module]"
+    echo "    build wheel and sdist, test the installed wheel, export to dist/<module>"
+    echo "bash ide_cli shell [module]"
+    echo "    open a shell in the module's environment image (default: tools)"
+    echo "bash ide_cli check [module]"
+    echo "    twine check on dist/<module>"
+    echo "bash ide_cli versions"
+    echo "    local version of every module next to the latest version on PyPI"
+    echo "bash ide_cli publish-test <module>   /   bash ide_cli publish <module>"
+    echo "    upload dist/<module> to TestPyPI / PyPI (uses ~/.pypirc, asks to confirm; a module must be named)"
+    echo "bash ide_cli down [module]"
+    echo "    remove the environment image and dist/<module>"
 esac

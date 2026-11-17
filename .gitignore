@@ -9,3 +9,10 @@ __pycache__/
 .eggs/
 _build/
 tools/dist/
+
+# build outputs of ide_cli and of the old manual builds
+/dist/
+vcap/build/
+vcap/dist/
+vcap_utils/build/
+vcap_utils/dist/
