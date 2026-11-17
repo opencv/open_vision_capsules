@@ -1,0 +1,88 @@
+#!/usr/bin/bash
+# Command line helper for open_vision_capsules (mirrors visioncapsule-marketplace/ide_cli).
+# Everything runs in Docker, so results do not depend on what is installed on this machine.
+
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+
+CMD=$1
+shift
+
+# Which version line of openvisioncapsule-tools: 3.9 (0.6.x, default) or 3.8 (0.5.x)
+PY=${PY:-3.9}
+case $PY in
+    3.9) PYPROJECT=pyproject.toml.py310.py312 ;;
+    3.8) PYPROJECT=pyproject.toml.py38 ;;
+    *) echo "PY must be 3.9 or 3.8"; exit 1 ;;
+esac
+
+env_image=aotuai/open-vision-capsules-env:py${PY}
+dist_dir=tools/dist
+pypirc=~/.pypirc
+build_args="--file tools/Dockerfile.build --build-arg PYTHON_VERSION=${PY} --build-arg PYPROJECT=${PYPROJECT}"
+
+case $CMD in
+    build-env)
+    # Clean Python environment with the tools wheel installed and the tests run against it.
+    docker build ${build_args} --target test --tag ${env_image} .
+    ;;
+
+    build)
+    # Build wheel + sdist, install the wheel in a clean env, run tools/tests, export to tools/dist
+    rm -rf ${dist_dir}
+    docker build ${build_args} --output type=local,dest=${dist_dir} . || exit 1
+    ls -l ${dist_dir}
+    ;;
+
+    test)
+    # Same as build, but exports nothing: only runs the tests.
+    docker build ${build_args} --target test --tag ${env_image} .
+    ;;
+
+    shell)
+    docker run -it --rm ${env_image} bash
+    ;;
+
+    check)
+    # twine metadata check of tools/dist
+    docker run --rm -v "$PWD/${dist_dir}:/dist:ro" python:3.12-slim \
+        sh -c 'pip install -q twine && twine check /dist/*'
+    ;;
+
+    publish-test|publish)
+    if [ ! -f ${pypirc} ]; then echo "${pypirc} not found"; exit 1; fi
+    if [ "$CMD" = publish-test ]; then repo="--repository testpypi"; target=TestPyPI; else repo=""; target=PyPI; fi
+    ls ${dist_dir}/*.whl >/dev/null 2>&1 || { echo "Nothing in ${dist_dir}; run: bash ide_cli build"; exit 1; }
+    echo "About to upload to ${target}:"; ls ${dist_dir}
+    echo "A published version can never be replaced or reused."
+    read -r -p "Type '${target}' to continue: " answer
+    [ "$answer" = "$target" ] || { echo "Cancelled"; exit 1; }
+    docker run --rm -v "$PWD/${dist_dir}:/dist:ro" -v "${pypirc}:/root/.pypirc:ro" python:3.12-slim \
+        sh -c "pip install -q twine && twine upload ${repo} /dist/*"
+    ;;
+
+    down)
+    echo -n "remove "
+    docker rmi ${env_image}
+    rm -rf ${dist_dir}
+    ;;
+
+    *)
+    echo "ide_cli: open_vision_capsules helper (Docker based)"
+    echo "Usage: [PY=3.9|3.8] bash ide_cli <command>"
+    echo "bash ide_cli build-env"
+    echo "    build the clean Python environment image with openvisioncapsule-tools installed and tested"
+    echo "bash ide_cli build"
+    echo "    build wheel and sdist, run the tests against the installed wheel, export to tools/dist"
+    echo "bash ide_cli test"
+    echo "    run the tools tests only (exports nothing)"
+    echo "bash ide_cli shell"
+    echo "    open a shell in the environment image"
+    echo "bash ide_cli check"
+    echo "    twine check on tools/dist"
+    echo "bash ide_cli publish-test"
+    echo "    upload tools/dist to TestPyPI (uses ~/.pypirc, asks to confirm)"
+    echo "bash ide_cli publish"
+    echo "    upload tools/dist to PyPI (uses ~/.pypirc, asks to confirm)"
+    echo "bash ide_cli down"
+    echo "    remove the environment image and tools/dist"
+esac
