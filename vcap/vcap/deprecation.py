@@ -1,6 +1,6 @@
 import warnings
 from typing import Optional
-from pkg_resources import parse_version
+from packaging.version import parse as parse_version
 
 import functools
 

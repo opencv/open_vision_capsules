@@ -56,4 +56,5 @@ included as necessary to fit your algorithm's needs.
 
 .. autoclass:: vcap.BaseBackend
    :members: batch_predict
+   :no-index:
 
